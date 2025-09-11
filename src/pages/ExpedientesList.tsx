@@ -13,11 +13,11 @@ import { getCurrentUser } from '@/services/auth';
 export default function ExpedientesList() {
   const user = getCurrentUser();
   const soyCoord = user?.rol === 'coordinador';
+  const soyTec   = user?.rol === 'tecnico';
 
-  // filtros — mapean 1:1 al SP (estado, codigo, tecnico_id) + visibilidad -> activo
+  // filtros — mapean 1:1 al SP (estado, codigo, tecnico_id)
   const [estado, setEstado] = useState<Estado | ''>('');
   const [codigo, setCodigo] = useState('');
-  const [visibilidad, setVisibilidad] = useState<'activos'|'inactivos'|'todos'>('activos');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
 
@@ -49,9 +49,6 @@ export default function ExpedientesList() {
     try {
       setError(null);
       setLoading(true);
-      const activo =
-        visibilidad === 'activos' ? 1 :
-        visibilidad === 'inactivos' ? 0 : null;
 
       const resp = await listarExpedientes({
         page,
@@ -59,7 +56,7 @@ export default function ExpedientesList() {
         estado: estado || null,
         codigo: codigo || null,
         tecnico_id: tecnicoId,
-        activo,
+        activo: null, // (opcional) puedes reintroducir visibilidad si lo necesitas
       });
 
       setRows(resp.data);
@@ -84,11 +81,15 @@ export default function ExpedientesList() {
     load();
   };
 
-  // CREAR
+  // CREAR (solo técnico)
   const onCrear = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setError(null);
+
+      if (!soyTec) {
+        throw new Error('No autorizado: solo un técnico puede crear expedientes.');
+      }
 
       const codigoTrim = nuevo.codigo.trim();
       const descTrim = nuevo.descripcion.trim();
@@ -101,7 +102,6 @@ export default function ExpedientesList() {
       await crearExpediente({ codigo: codigoTrim, descripcion: descTrim });
 
       setNuevo({ codigo: '', descripcion: '' });
-      if (visibilidad === 'inactivos') setVisibilidad('activos');
       setPage(1);
       await load();
     } catch (err: any) {
@@ -168,8 +168,6 @@ export default function ExpedientesList() {
       setError(null);
       const nuevoValor = Number(x.activo) ? 0 : 1;
       await activarDesactivar(x.id, nuevoValor as 0 | 1);
-      if (visibilidad === 'activos' && nuevoValor === 0) setVisibilidad('todos');
-      if (visibilidad === 'inactivos' && nuevoValor === 1) setVisibilidad('todos');
       await load();
     } catch (err: any) {
       setError(err?.response?.data?.message ?? err?.message ?? 'No se pudo cambiar el estado de activo');
@@ -218,7 +216,6 @@ export default function ExpedientesList() {
 
   // (opcional) función genérica para cambiar estado desde otros lugares
   const cambiarEstado = async (x: Expediente, nuevo: 'aprobado') => {
-    // solo usada ahora para aprobado; rechazo se maneja con modal
     try {
       setError(null);
       if (!Number(x.activo)) throw new Error('No se puede cambiar el estado: el expediente está inactivo.');
@@ -242,8 +239,8 @@ export default function ExpedientesList() {
           <a href="/" className="text-sm text-slate-300 hover:text-white">← Volver</a>
         </div>
 
-        {/* Filtros → @estado, @codigo, @tecnico_id, @activo */}
-        <form onSubmit={onBuscar} className="mt-4 grid gap-2 sm:grid-cols-5 bg-slate-900/40 p-4 rounded-xl border border-slate-800">
+        {/* Filtros → @estado, @codigo, @tecnico_id */}
+        <form onSubmit={onBuscar} className="mt-4 grid gap-2 sm:grid-cols-4 bg-slate-900/40 p-4 rounded-xl border border-slate-800">
           <div className="sm:col-span-1">
             <label className="block text-sm text-slate-300 mb-1">Estado</label>
             <select
@@ -275,7 +272,7 @@ export default function ExpedientesList() {
           </div>
 
           {tecnicoId && (
-            <div className="sm:col-span-5 text-xs text-slate-400">
+            <div className="sm:col-span-4 text-xs text-slate-400">
               * Mostrando solo tus expedientes (tecnico_id = {tecnicoId})
             </div>
           )}
@@ -287,33 +284,35 @@ export default function ExpedientesList() {
           </div>
         )}
 
-        {/* Crear */}
-        <form onSubmit={onCrear} className="mt-4 grid gap-2 sm:grid-cols-3 bg-slate-900/40 p-4 rounded-xl border border-slate-800">
-          <input
-            className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
-            placeholder="Código"
-            value={nuevo.codigo}
-            onChange={e => setNuevo(s => ({ ...s, codigo: e.target.value }))}
-            maxLength={50}
-            required
-          />
-          <input
-            className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 sm:col-span-2"
-            placeholder="Descripción"
-            value={nuevo.descripcion}
-            onChange={e => setNuevo(s => ({ ...s, descripcion: e.target.value }))}
-            maxLength={500}
-            required
-          />
-          <div className="sm:col-span-3">
-            <button
-              disabled={creating}
-              className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold hover:bg-emerald-500 disabled:opacity-60"
-            >
-              {creating ? 'Creando…' : 'Crear expediente'}
-            </button>
-          </div>
-        </form>
+        {/* Crear (solo TÉCNICO) */}
+        {soyTec && (
+          <form onSubmit={onCrear} className="mt-4 grid gap-2 sm:grid-cols-3 bg-slate-900/40 p-4 rounded-xl border border-slate-800">
+            <input
+              className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
+              placeholder="Código"
+              value={nuevo.codigo}
+              onChange={e => setNuevo(s => ({ ...s, codigo: e.target.value }))}
+              maxLength={50}
+              required
+            />
+            <input
+              className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 sm:col-span-2"
+              placeholder="Descripción"
+              value={nuevo.descripcion}
+              onChange={e => setNuevo(s => ({ ...s, descripcion: e.target.value }))}
+              maxLength={500}
+              required
+            />
+            <div className="sm:col-span-3">
+              <button
+                disabled={creating}
+                className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold hover:bg-emerald-500 disabled:opacity-60"
+              >
+                {creating ? 'Creando…' : 'Crear expediente'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Tabla */}
         <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800">
@@ -365,12 +364,12 @@ export default function ExpedientesList() {
                   <td className="px-3 py-2">{x.tecnico ?? x.tecnico_id}</td>
                   <td className="px-3 py-2">{Number(x.activo) ? 'Sí' : 'No'}</td>
                   <td className="px-3 py-2 space-x-2">
-                      <a
-                     href={`/expedientes/${x.id}`}
-                     className="text-indigo-400 hover:text-indigo-300 text-xs underline"
-                      >
+                    <a
+                      href={`/expedientes/${x.id}`}
+                      className="text-indigo-400 hover:text-indigo-300 text-xs underline"
+                    >
                       Ver detalle
-                     </a>
+                    </a>
                     <button
                       onClick={() => abrirEditar(x)}
                       disabled={!Number(x.activo)}
@@ -521,6 +520,7 @@ export default function ExpedientesList() {
     </div>
   );
 }
+
 
 
 
