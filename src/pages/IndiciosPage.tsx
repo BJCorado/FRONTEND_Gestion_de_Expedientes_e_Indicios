@@ -7,11 +7,16 @@ import {
   activarDesactivarIndicio,
 } from '@/services/indicios';
 import { obtenerExpediente } from '@/services/expedientes';
+import { getCurrentUser } from '@/services/auth';
 import type { Indicio } from '@/types/indicios';
 
 export default function IndiciosPage() {
   const params = useParams();
   const expedienteId = Number(params.id);
+
+  // Solo técnico puede crear
+  const user = getCurrentUser();
+  const esTecnico = user?.rol === 'tecnico';
 
   const [rows, setRows] = useState<Indicio[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,7 +30,7 @@ export default function IndiciosPage() {
     activo: 0 | 1 | boolean;
   } | null>(null);
 
-  // ----- crear -----
+  // ----- crear (solo técnico) -----
   const [form, setForm] = useState({
     descripcion: '',
     color: '',
@@ -59,7 +64,6 @@ export default function IndiciosPage() {
 
       // 2) Verificar que el expediente exista (y esté activo)
       const exp = await obtenerExpediente(expedienteId).catch((e: any) => {
-        // Si la API retorna 404/400/403, captúralo como "no existe/no visible"
         const msg =
           e?.response?.status === 404
             ? 'El expediente no existe.'
@@ -98,11 +102,12 @@ export default function IndiciosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expedienteId]);
 
-  // ----- crear -----
+  // ----- crear (solo técnico) -----
   const onCrear = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setError(null);
+      if (!esTecnico) throw new Error('No autorizado para crear indicios.');
       if (!expResumen) throw new Error('No se puede crear: el expediente no es válido.');
 
       const descripcion = form.descripcion.trim();
@@ -214,65 +219,67 @@ export default function IndiciosPage() {
           </div>
         ) : (
           <>
-            {/* ===== Formulario de creación (ARRIBA de la tabla) ===== */}
-            <form
-              onSubmit={onCrear}
-              className="mt-4 grid gap-3 sm:grid-cols-6 bg-slate-900/40 p-4 rounded-xl border border-slate-800"
-            >
-              <div className="sm:col-span-3">
-                <label className="block text-sm text-slate-300 mb-1">Descripción *</label>
-                <input
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
-                  value={form.descripcion}
-                  onChange={e => setForm(s => ({ ...s, descripcion: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="sm:col-span-1">
-                <label className="block text-sm text-slate-300 mb-1">Color</label>
-                <input
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
-                  value={form.color}
-                  onChange={e => setForm(s => ({ ...s, color: e.target.value }))}
-                />
-              </div>
-              <div className="sm:col-span-1">
-                <label className="block text-sm text-slate-300 mb-1">Tamaño</label>
-                <input
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
-                  value={form.tamano}
-                  onChange={e => setForm(s => ({ ...s, tamano: e.target.value }))}
-                />
-              </div>
-              <div className="sm:col-span-1">
-                <label className="block text-sm text-slate-300 mb-1">Peso (≥ 0)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
-                  value={form.peso}
-                  onChange={e => setForm(s => ({ ...s, peso: e.target.value }))}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-sm text-slate-300 mb-1">Ubicación</label>
-                <input
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
-                  value={form.ubicacion}
-                  onChange={e => setForm(s => ({ ...s, ubicacion: e.target.value }))}
-                />
-              </div>
+            {/* ===== Formulario de creación (solo TÉCNICO) ===== */}
+            {esTecnico && (
+              <form
+                onSubmit={onCrear}
+                className="mt-4 grid gap-3 sm:grid-cols-6 bg-slate-900/40 p-4 rounded-xl border border-slate-800"
+              >
+                <div className="sm:col-span-3">
+                  <label className="block text-sm text-slate-300 mb-1">Descripción *</label>
+                  <input
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
+                    value={form.descripcion}
+                    onChange={e => setForm(s => ({ ...s, descripcion: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-1">
+                  <label className="block text-sm text-slate-300 mb-1">Color</label>
+                  <input
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
+                    value={form.color}
+                    onChange={e => setForm(s => ({ ...s, color: e.target.value }))}
+                  />
+                </div>
+                <div className="sm:col-span-1">
+                  <label className="block text-sm text-slate-300 mb-1">Tamaño</label>
+                  <input
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
+                    value={form.tamano}
+                    onChange={e => setForm(s => ({ ...s, tamano: e.target.value }))}
+                  />
+                </div>
+                <div className="sm:col-span-1">
+                  <label className="block text-sm text-slate-300 mb-1">Peso (≥ 0)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
+                    value={form.peso}
+                    onChange={e => setForm(s => ({ ...s, peso: e.target.value }))}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-sm text-slate-300 mb-1">Ubicación</label>
+                  <input
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2"
+                    value={form.ubicacion}
+                    onChange={e => setForm(s => ({ ...s, ubicacion: e.target.value }))}
+                  />
+                </div>
 
-              <div className="sm:col-span-6">
-                <button
-                  disabled={creating}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold hover:bg-emerald-500 disabled:opacity-60"
-                >
-                  {creating ? 'Creando…' : 'Crear indicio'}
-                </button>
-              </div>
-            </form>
+                <div className="sm:col-span-6">
+                  <button
+                    disabled={creating}
+                    className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold hover:bg-emerald-500 disabled:opacity-60"
+                  >
+                    {creating ? 'Creando…' : 'Crear indicio'}
+                  </button>
+                </div>
+              </form>
+            )}
             {/* ===== /Formulario de creación ===== */}
 
             {/* Tabla */}
@@ -410,4 +417,3 @@ export default function IndiciosPage() {
     </div>
   );
 }
-
